@@ -232,3 +232,5 @@ data/
 *.xlsx
 *.zip
 
+#Test query
+query_test.py
