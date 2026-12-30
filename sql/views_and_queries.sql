@@ -10,7 +10,7 @@ SELECT
     GROUP_CONCAT(DISTINCT p.taxonomy_desc_1) AS specialties
 FROM nppes_providers p
 LEFT JOIN mdh_licenses m 
-    ON p.norm_practice_addr = m.norm_addr OR p.norm_name = m.norm_name
+    ON p.norm_practice_addr = m.norm_physical_addr OR p.norm_name = m.norm_name
 WHERE p.norm_practice_addr != ''
   AND m.hfid IS NULL
   AND p.legal_business_name NOT LIKE '%HOSPITAL%'
@@ -40,7 +40,7 @@ SELECT
     MAX(p.taxonomy_desc_1) AS nppes_taxonomy
 FROM hhs_awards a
 LEFT JOIN mdh_licenses m 
-    ON a.norm_name = m.norm_name OR a.norm_addr = m.norm_addr
+    ON a.norm_name = m.norm_name OR a.norm_addr = m.norm_physical_addr
 LEFT JOIN nppes_providers p 
     ON a.norm_name = p.norm_name OR a.norm_addr = p.norm_practice_addr
 GROUP BY a.recipient_uei
@@ -75,3 +75,19 @@ SELECT
 FROM em_totals
 WHERE (level5_visits * 100.0) / total_em_visits >= 40.0
 ORDER BY pct_level5 DESC, total_em_payout DESC;
+
+-- View 4: MDH Facilities Sharing the Same Mailing Address or Administrator
+DROP VIEW IF EXISTS v_mdh_shared_agents;
+CREATE VIEW v_mdh_shared_agents AS
+SELECT 
+    norm_mailing_addr,
+    administrator_name,
+    COUNT(DISTINCT hfid) AS facility_count,
+    GROUP_CONCAT(DISTINCT facility_name) AS facilities,
+    GROUP_CONCAT(DISTINCT physical_city) AS cities,
+    GROUP_CONCAT(DISTINCT license_type) AS license_types
+FROM mdh_licenses
+WHERE norm_mailing_addr != ''
+GROUP BY norm_mailing_addr, administrator_name
+HAVING facility_count >= 2
+ORDER BY facility_count DESC;

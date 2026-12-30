@@ -9,7 +9,8 @@ REPORT_DIR = os.path.join("data", "reports")
 VIEWS = [
     "v_unlicensed_clusters",
     "v_grant_licensure_gaps",
-    "v_medicare_upcoding"
+    "v_medicare_upcoding",
+    "v_mdh_shared_agents"
 ]
 
 def run_reports():
