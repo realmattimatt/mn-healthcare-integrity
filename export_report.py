@@ -12,8 +12,12 @@ VIEWS = [
     "v_medicare_upcoding",
     "v_mdh_shared_agents",
     "v_cross_registry_operators",
-    "v_oig_exclusion_matches"
-]
+    "v_oig_exclusion_matches",
+    "v_entity_scorecard",
+    "v_oig_address_links",
+    "v_medicare_volume_outliers",
+    "v_dhs_enforcement_links"
+    ]
 
 def run_reports():
     os.makedirs(REPORT_DIR, exist_ok=True)

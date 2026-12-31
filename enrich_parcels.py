@@ -12,9 +12,8 @@ METRO_PARCEL_API = (
 )
 
 def init_parcel_table(conn):
-    conn.execute("DROP TABLE IF EXISTS parcel_enrichment")
     conn.execute("""
-        CREATE TABLE parcel_enrichment (
+        CREATE TABLE IF NOT EXISTS parcel_enrichment (
             norm_addr TEXT PRIMARY KEY,
             census_match TEXT,
             matched_address TEXT,
