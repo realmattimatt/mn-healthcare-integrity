@@ -1,9 +1,12 @@
--- View 1: Organizational NPI Clusters Lacking an Active MDH License
+-- View 1: Organizational NPI Clusters Lacking an Active MDH License (With Parcel Enrichment)
 DROP VIEW IF EXISTS v_unlicensed_clusters;
 CREATE VIEW v_unlicensed_clusters AS
 SELECT 
     p.norm_practice_addr,
     p.practice_city,
+    COALESCE(pe.use_class_1, 'UNENRICHED') AS land_use,
+    COALESCE(pe.homestead, '') AS homestead,
+    COALESCE(pe.owner_name, '') AS property_owner,
     COUNT(DISTINCT p.npi) AS org_count,
     COUNT(DISTINCT p.auth_official_last || '|' || p.auth_official_first) AS distinct_officials,
     GROUP_CONCAT(DISTINCT p.legal_business_name) AS entities,
@@ -11,6 +14,8 @@ SELECT
 FROM nppes_providers p
 LEFT JOIN mdh_licenses m 
     ON p.norm_practice_addr = m.norm_physical_addr OR p.norm_name = m.norm_name
+LEFT JOIN parcel_enrichment pe 
+    ON p.norm_practice_addr = pe.norm_addr
 WHERE p.norm_practice_addr != ''
   AND m.hfid IS NULL
   AND p.legal_business_name NOT LIKE '%HOSPITAL%'
@@ -22,7 +27,9 @@ WHERE p.norm_practice_addr != ''
   AND p.legal_business_name NOT LIKE '%REGIONAL TREATMENT CENTER%'
 GROUP BY p.norm_practice_addr, p.practice_city
 HAVING org_count >= 3
-ORDER BY org_count DESC;
+ORDER BY 
+    CASE WHEN UPPER(COALESCE(pe.use_class_1, '')) LIKE '%RESIDENTIAL%' THEN 0 ELSE 1 END,
+    org_count DESC;
 
 -- View 2: HHS Grant Recipients vs. MDH Licensure & NPPES Footprint
 DROP VIEW IF EXISTS v_grant_licensure_gaps;
@@ -80,18 +87,26 @@ ORDER BY pct_level5 DESC, total_em_payout DESC;
 DROP VIEW IF EXISTS v_mdh_shared_agents;
 CREATE VIEW v_mdh_shared_agents AS
 SELECT 
-    norm_mailing_addr,
-    administrator_name,
-    COUNT(DISTINCT norm_physical_addr) AS distinct_locations,
-    COUNT(DISTINCT hfid) AS total_licenses,
-    GROUP_CONCAT(DISTINCT facility_name) AS facilities,
-    GROUP_CONCAT(DISTINCT physical_city) AS cities,
-    GROUP_CONCAT(DISTINCT license_type) AS license_types
-FROM mdh_licenses
-WHERE norm_mailing_addr != ''
-GROUP BY norm_mailing_addr, administrator_name
+    m.norm_mailing_addr,
+    COALESCE(pe.use_class_1, 'UNENRICHED') AS mailing_land_use,
+    COALESCE(pe.homestead, '') AS homestead,
+    COALESCE(pe.owner_name, '') AS property_owner,
+    m.administrator_name,
+    COUNT(DISTINCT m.norm_physical_addr) AS distinct_locations,
+    COUNT(DISTINCT m.hfid) AS total_licenses,
+    GROUP_CONCAT(DISTINCT m.facility_name) AS facilities,
+    GROUP_CONCAT(DISTINCT TRIM(REPLACE(UPPER(m.physical_city), '.', ''))) AS cities,
+    GROUP_CONCAT(DISTINCT m.license_type) AS license_types
+FROM mdh_licenses m
+LEFT JOIN parcel_enrichment pe 
+    ON m.norm_mailing_addr = pe.norm_addr
+WHERE m.norm_mailing_addr != ''
+GROUP BY m.norm_mailing_addr, m.administrator_name
 HAVING distinct_locations >= 2
-ORDER BY distinct_locations DESC, total_licenses DESC;
+ORDER BY 
+    CASE WHEN UPPER(COALESCE(pe.use_class_1, '')) LIKE '%RESIDENTIAL%' THEN 0 ELSE 1 END,
+    distinct_locations DESC,
+    total_licenses DESC;
 
 -- View 5: Cross-Registry Operator Footprint (MDH Administrators Who Also Control NPPES NPIs)
 DROP VIEW IF EXISTS v_cross_registry_operators;
@@ -110,3 +125,64 @@ WHERE m.administrator_name != ''
 GROUP BY UPPER(TRIM(m.administrator_name))
 HAVING (mdh_locations + nppes_org_npis) >= 3
 ORDER BY (mdh_locations + nppes_org_npis) DESC;
+
+-- View 6: Potential Matches Against Active Federal OIG Exclusions (LEIE)
+DROP VIEW IF EXISTS v_oig_exclusion_matches;
+CREATE VIEW v_oig_exclusion_matches AS
+SELECT * FROM (
+    SELECT 
+        'MDH_ADMINISTRATOR' AS match_source,
+        m.administrator_name AS local_name,
+        m.facility_name AS local_entity,
+        m.physical_city AS local_city,
+        o.full_person_name AS oig_name,
+        o.state AS oig_state,
+        o.dob AS oig_dob,
+        o.specialty AS oig_specialty,
+        o.excl_type,
+        o.excl_date
+    FROM mdh_licenses m
+    JOIN oig_exclusions o 
+        ON UPPER(TRIM(m.administrator_name)) = o.full_person_name
+    WHERE o.full_person_name != ''
+
+    UNION ALL
+
+    SELECT 
+        'NPPES_AUTH_OFFICIAL' AS match_source,
+        TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS local_name,
+        p.legal_business_name AS local_entity,
+        p.practice_city AS local_city,
+        o.full_person_name AS oig_name,
+        o.state AS oig_state,
+        o.dob AS oig_dob,
+        o.specialty AS oig_specialty,
+        o.excl_type,
+        o.excl_date
+    FROM nppes_providers p
+    JOIN oig_exclusions o 
+        ON UPPER(TRIM(p.auth_official_first || ' ' || p.auth_official_last)) = o.full_person_name
+    WHERE o.full_person_name != ''
+
+    UNION ALL
+
+    SELECT 
+        'BUSINESS_NAME' AS match_source,
+        p.legal_business_name AS local_name,
+        p.norm_practice_addr AS local_entity,
+        p.practice_city AS local_city,
+        o.bus_name AS oig_name,
+        o.state AS oig_state,
+        o.dob AS oig_dob,
+        o.specialty AS oig_specialty,
+        o.excl_type,
+        o.excl_date
+    FROM nppes_providers p
+    JOIN oig_exclusions o 
+        ON p.norm_name = o.norm_bus_name
+    WHERE o.norm_bus_name != ''
+)
+ORDER BY 
+    CASE WHEN oig_state = 'MN' THEN 0 ELSE 1 END,
+    CASE WHEN match_source = 'BUSINESS_NAME' THEN 0 ELSE 1 END,
+    local_name;

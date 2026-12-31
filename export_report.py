@@ -11,7 +11,8 @@ VIEWS = [
     "v_grant_licensure_gaps",
     "v_medicare_upcoding",
     "v_mdh_shared_agents",
-    "v_cross_registry_operators"
+    "v_cross_registry_operators",
+    "v_oig_exclusion_matches"
 ]
 
 def run_reports():
