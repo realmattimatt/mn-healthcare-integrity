@@ -10,7 +10,8 @@ VIEWS = [
     "v_unlicensed_clusters",
     "v_grant_licensure_gaps",
     "v_medicare_upcoding",
-    "v_mdh_shared_agents"
+    "v_mdh_shared_agents",
+    "v_cross_registry_operators"
 ]
 
 def run_reports():

@@ -76,18 +76,37 @@ FROM em_totals
 WHERE (level5_visits * 100.0) / total_em_visits >= 40.0
 ORDER BY pct_level5 DESC, total_em_payout DESC;
 
--- View 4: MDH Facilities Sharing the Same Mailing Address or Administrator
+-- View 4: Multi-Location MDH Operators Sharing One Mailing Address & Administrator
 DROP VIEW IF EXISTS v_mdh_shared_agents;
 CREATE VIEW v_mdh_shared_agents AS
 SELECT 
     norm_mailing_addr,
     administrator_name,
-    COUNT(DISTINCT hfid) AS facility_count,
+    COUNT(DISTINCT norm_physical_addr) AS distinct_locations,
+    COUNT(DISTINCT hfid) AS total_licenses,
     GROUP_CONCAT(DISTINCT facility_name) AS facilities,
     GROUP_CONCAT(DISTINCT physical_city) AS cities,
     GROUP_CONCAT(DISTINCT license_type) AS license_types
 FROM mdh_licenses
 WHERE norm_mailing_addr != ''
 GROUP BY norm_mailing_addr, administrator_name
-HAVING facility_count >= 2
-ORDER BY facility_count DESC;
+HAVING distinct_locations >= 2
+ORDER BY distinct_locations DESC, total_licenses DESC;
+
+-- View 5: Cross-Registry Operator Footprint (MDH Administrators Who Also Control NPPES NPIs)
+DROP VIEW IF EXISTS v_cross_registry_operators;
+CREATE VIEW v_cross_registry_operators AS
+SELECT 
+    UPPER(TRIM(m.administrator_name)) AS person_name,
+    COUNT(DISTINCT m.norm_physical_addr) AS mdh_locations,
+    COUNT(DISTINCT p.npi) AS nppes_org_npis,
+    GROUP_CONCAT(DISTINCT m.facility_name) AS mdh_facilities,
+    GROUP_CONCAT(DISTINCT p.legal_business_name) AS nppes_entities,
+    GROUP_CONCAT(DISTINCT m.norm_mailing_addr) AS mdh_mailing_addrs
+FROM mdh_licenses m
+JOIN nppes_providers p 
+    ON UPPER(TRIM(m.administrator_name)) = UPPER(TRIM(p.auth_official_first || ' ' || p.auth_official_last))
+WHERE m.administrator_name != ''
+GROUP BY UPPER(TRIM(m.administrator_name))
+HAVING (mdh_locations + nppes_org_npis) >= 3
+ORDER BY (mdh_locations + nppes_org_npis) DESC;
