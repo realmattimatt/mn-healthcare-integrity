@@ -121,5 +121,5 @@ def pull_nppes_by_zip_prefixes(prefixes):
 if __name__ == "__main__":
     # Test with 2 prefixes first (e.g., 553 = NW Metro/Anoka/Oak Grove area, 554 = Minneapolis)
     # To run all of Minnesota later, use: [str(z) for z in range(550, 568)]
-    test_prefixes = ["553", "554"]
+    test_prefixes = [str(z) for z in range(550, 568)]
     pull_nppes_by_zip_prefixes(test_prefixes)

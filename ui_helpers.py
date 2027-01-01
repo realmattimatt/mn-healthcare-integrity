@@ -70,7 +70,15 @@ DISPLAY_LABELS = {
     "mdh_hfid": "MDH HFID",
     "mdh_license_type": "MDH License Type",
     "matched_npi": "Matched NPI",
-    "nppes_taxonomy": "NPPES Taxonomy"
+    "nppes_taxonomy": "NPPES Taxonomy",
+    "sanctioned_entity": "Sanctioned Entity / Person",
+    "action_detail": "Enforcement Code / Status",
+    "action_date": "Sanction Date",
+    "new_npi": "New NPI",
+    "new_entity": "New Entity Name",
+    "new_official": "New Authorized Official",
+    "new_npi_date": "New NPI Date",
+    "days_after_sanction": "Days After Sanction"
 }
 
 def prettify(df: pd.DataFrame) -> pd.DataFrame:
@@ -82,7 +90,7 @@ def prettify(df: pd.DataFrame) -> pd.DataFrame:
 
 def add_verification_links(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    for col in ("NPI", "Matched NPI", "NPI / HFID"):
+    for col in ("NPI", "Matched NPI", "NPI / HFID", "New NPI"):
         if col in out.columns:
             out["NPPES Profile"] = out[col].apply(
                 lambda x: urllib.parse.urlunparse(
@@ -98,11 +106,11 @@ def add_verification_links(df: pd.DataFrame) -> pd.DataFrame:
             )
             if pd.notna(x) and str(x).strip().isdigit() else ""
         )
-    for name_col in ("Active Entity", "Local Entity / Address", "Practice Address", "Operator / Official", "Program Name"):
+    for name_col in ("Active Entity", "Local Entity / Address", "Practice Address", "Operator / Official", "Program Name", "New Entity Name"):
         if name_col in out.columns:
             out["Quick Search"] = out[name_col].apply(
                 lambda x: urllib.parse.urlunparse(
-                    ("https", "https://google.com", "/search", "", f"q={urllib.parse.quote(str(x).split('|')[0].strip() + ' Minnesota')}", "")
+                    ("https", "google.com", "/search", "", f"q={urllib.parse.quote(str(x).split('|')[0].strip() + ' Minnesota')}", "")
                 )
                 if pd.notna(x) and str(x).strip() else ""
             )

@@ -361,3 +361,48 @@ ORDER BY
         ELSE 2 
     END,
     d.program_name;
+    
+-- View 11: "Phoenix" Entities (New Org NPIs Opened at an Address AFTER DHS Revocation or OIG Exclusion)
+DROP VIEW IF EXISTS v_phoenix_entities;
+CREATE VIEW v_phoenix_entities AS
+WITH prior_actions AS (
+    SELECT 
+        norm_address AS addr,
+        'OIG_EXCLUSION' AS action_source,
+        COALESCE(NULLIF(full_person_name, ''), bus_name) AS sanctioned_entity,
+        excl_type AS action_detail,
+        substr(excl_date, 1, 4) || '-' || substr(excl_date, 5, 2) || '-' || substr(excl_date, 7, 2) AS action_date
+    FROM oig_exclusions
+    WHERE norm_address != '' AND length(excl_date) = 8
+
+    UNION ALL
+
+    SELECT 
+        norm_addr AS addr,
+        'DHS_ENFORCEMENT' AS action_source,
+        program_name AS sanctioned_entity,
+        license_status AS action_detail,
+        substr(trim(substr(license_status, instr(license_status, 'as of ') + 6)), 7, 4) || '-' ||
+        substr(trim(substr(license_status, instr(license_status, 'as of ') + 6)), 1, 2) || '-' ||
+        substr(trim(substr(license_status, instr(license_status, 'as of ') + 6)), 4, 2) AS action_date
+    FROM dhs_licenses
+    WHERE norm_addr != ''
+      AND (UPPER(license_status) LIKE '%REVOK%' OR UPPER(license_status) LIKE '%SUSPEND%')
+      AND instr(license_status, 'as of ') > 0
+)
+SELECT 
+    pa.addr AS shared_address,
+    pa.action_source,
+    pa.sanctioned_entity,
+    pa.action_detail,
+    pa.action_date,
+    p.npi AS new_npi,
+    p.legal_business_name AS new_entity,
+    TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS new_official,
+    p.enumeration_date AS new_npi_date,
+    CAST(julianday(p.enumeration_date) - julianday(pa.action_date) AS INTEGER) AS days_after_sanction
+FROM prior_actions pa
+JOIN nppes_providers p 
+    ON pa.addr = p.norm_practice_addr
+WHERE p.enumeration_date > pa.action_date
+ORDER BY days_after_sanction ASC;

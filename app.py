@@ -71,7 +71,8 @@ tabs = st.tabs([
     "📖 Codes & Acronyms Cheat Sheet",
     "🔗 OIG Address Links",
     "📊 Medicare Volume Outliers",
-    "🔗 DHS Enforcement Links"
+    "🔗 DHS Enforcement Links",
+    "🔥 Phoenix Entities"
 ])
 
 # Tab 0: Unified Risk Scorecard
@@ -308,3 +309,19 @@ with tabs[10]:
     hide_index=True,
     column_config=LINK_CONFIG
 )
+
+# Tab 11: Phoenix Entities
+with tabs[11]:
+    st.subheader("Phoenix Entities: New Org NPIs Opened After DHS Revocation or OIG Exclusion")
+    df_phoenix = load_query("SELECT * FROM v_phoenix_entities")
+    col_p1, col_p2 = st.columns([1, 2])
+    max_days = col_p1.slider("Max Days After Sanction (up to 20 yrs)", 30, 7300, 365, step=30)
+    search_phx = col_p2.text_input("Search Address, Sanctioned Party, or New Entity", key="phx_search")
+
+    filtered_phx = df_phoenix[df_phoenix["days_after_sanction"] <= max_days]
+    if search_phx:
+        mask = filtered_phx.astype(str).apply(lambda x: x.str.contains(search_phx, case=False, na=False)).any(axis=1)
+        filtered_phx = filtered_phx[mask]
+
+    st.caption(f"Showing {len(filtered_phx)} of {len(df_phoenix)} post-enforcement NPI registrations")
+    st.dataframe(add_verification_links(prettify(filtered_phx)), width="stretch", hide_index=True, column_config=LINK_CONFIG)

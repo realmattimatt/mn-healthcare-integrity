@@ -41,7 +41,7 @@ def init_mdh_table(conn):
     conn.commit()
 
 def load_all_mdh_csvs():
-    csv_files = glob.glob(os.path.join(RAW_DIR, "*.csv"))
+    csv_files = glob.glob(os.path.join(RAW_DIR, "mdh_*.csv"))
     if not csv_files:
         print(f"No CSV files found in {RAW_DIR}")
         return

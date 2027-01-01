@@ -112,4 +112,4 @@ def pull_mn_medicare(max_rows=10000, batch_size=2000):
 if __name__ == "__main__":
     # Start with 10,000 rows to verify speed & test outlier queries;
     # set max_rows=500000 later to pull the entire state of Minnesota.
-    pull_mn_medicare(max_rows=10000, batch_size=2000)
+    pull_mn_medicare(max_rows=500000, batch_size=2000)

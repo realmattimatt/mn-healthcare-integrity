@@ -16,7 +16,8 @@ VIEWS = [
     "v_entity_scorecard",
     "v_oig_address_links",
     "v_medicare_volume_outliers",
-    "v_dhs_enforcement_links"
+    "v_dhs_enforcement_links",
+    "v_phoenix_entities"
     ]
 
 def run_reports():
