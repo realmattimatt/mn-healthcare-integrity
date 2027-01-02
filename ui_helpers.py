@@ -214,6 +214,8 @@ def build_case_brief_markdown(query: str, dossier: dict) -> str:
         if df.empty:
             lines.append("_No matching records found._\n")
         else:
-            lines.append(df.to_markdown(index=False))
+            df_clean = df.astype(str).apply(lambda s: s.str.replace("|", ", ", regex=False))
+            lines.append(df_clean.to_markdown(index=False))
             lines.append("")
+
     return "\n".join(lines)

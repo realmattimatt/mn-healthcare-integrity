@@ -34,9 +34,11 @@ def load_table_counts() -> dict:
         "nppes_providers",
         "cms_medicare_billing",
         "mdh_licenses",
+        "dhs_licenses",
         "oig_exclusions",
         "parcel_enrichment",
         "dhs_licenses"
+        
     ]
     counts = {}
     for t in tables:
@@ -60,8 +62,9 @@ c1.metric("HHS Awards", f"{counts['hhs_awards']:,}")
 c2.metric("NPPES Orgs", f"{counts['nppes_providers']:,}")
 c3.metric("CMS Billing Rows", f"{counts['cms_medicare_billing']:,}")
 c4.metric("MDH Licenses", f"{counts['mdh_licenses']:,}")
-c5.metric("Parcels Enriched", f"{counts['parcel_enrichment']:,}")
-c6.metric("OIG Exclusions", f"{counts['oig_exclusions']:,}")
+c5.metric("DHS Licenses", f"{counts['dhs_licenses']:,}")
+c6.metric("Parcels Enriched", f"{counts['parcel_enrichment']:,}")
+c7.metric("OIG Exclusions", f"{counts['oig_exclusions']:,}")
 
 st.divider()
 

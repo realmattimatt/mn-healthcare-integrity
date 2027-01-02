@@ -247,6 +247,7 @@ LEFT JOIN operator_base ob ON ap.person_name = ob.person_name
 LEFT JOIN mdh_ops mo ON ap.person_name = mo.person_name
 LEFT JOIN oig_hits oh ON ap.person_name = oh.person_name
 WHERE risk_score >= 4
+    AND COALESCE(ob.nppes_npis, 0) < 25
 ORDER BY risk_score DESC, nppes_npis DESC, mdh_locations DESC;
 
 -- View 8: Active Providers/Facilities Operating at a Minnesota OIG Excluded Street Address
