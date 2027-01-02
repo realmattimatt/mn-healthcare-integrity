@@ -200,7 +200,7 @@ with tabs[1]:
 
 # Tab 2: Unlicensed Address Clusters
 with tabs[2]:
-    st.subheader("Organizational NPI Clusters Lacking an Active MDH License")
+    st.subheader("Organizational NPI Clusters Lacking Both MDH and DHS Licenses")
     df_clust = load_query("SELECT * FROM v_unlicensed_clusters")
     res_only_1 = st.checkbox("Show Residential Parcels Only", key="res1")
     if res_only_1:
