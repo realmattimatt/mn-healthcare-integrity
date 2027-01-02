@@ -2,6 +2,10 @@ import csv
 import os
 import sqlite3
 from normalize import normalize_name, normalize_address
+import argparse
+import re
+import urllib.parse
+import requests
 
 CSV_PATH = os.path.join("data", "raw", "oig_leie.csv")
 DB_PATH = os.path.join("data", "mn_integrity.db")
@@ -36,6 +40,43 @@ def init_oig_table(conn):
     conn.execute("CREATE INDEX idx_oig_state ON oig_exclusions(state)")
     conn.execute("CREATE INDEX idx_oig_addr ON oig_exclusions(norm_address)")
     conn.commit()
+    
+LEIE_PAGE_URL = "https://oig.hhs.gov/exclusions/leie-database-supplement-downloads/"
+
+def fetch_latest_leie_csv():
+    print(f"Checking HHS-OIG LEIE download page: {LEIE_PAGE_URL}")
+    headers = {"User-Agent": "Mozilla/5.0 (mn-healthcare-integrity-etl)"}
+    resp = requests.get(LEIE_PAGE_URL, headers=headers, timeout=30)
+    resp.raise_for_status()
+
+    match = re.search(
+        r'href=["\']([^"\']+\.csv)["\'][^>]*>[^<]*Updated LEIE Database',
+        resp.text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        match = re.search(
+            r'href=["\']([^"\']*(?:UPDATED|EXCL)\.csv)["\']',
+            resp.text,
+            flags=re.IGNORECASE,
+        )
+    if not match:
+        raise RuntimeError("Could not locate the Updated LEIE Database CSV link on the HHS-OIG page.")
+
+    csv_url = urllib.parse.urljoin(LEIE_PAGE_URL, match.group(1))
+    print(f"Downloading latest LEIE CSV from: {csv_url}")
+    os.makedirs(os.path.dirname(CSV_PATH), exist_ok=True)
+
+    with requests.get(csv_url, headers=headers, stream=True, timeout=60) as dl:
+        dl.raise_for_status()
+        with open(CSV_PATH, "wb") as f:
+            for chunk in dl.iter_content(chunk_size=65536):
+                if chunk:
+                    f.write(chunk)
+
+    size_mb = os.path.getsize(CSV_PATH) / (1024 * 1024)
+    print(f"Saved {CSV_PATH} ({size_mb:.2f} MB)")
+
 
 def load_oig_csv():
     if not os.path.exists(CSV_PATH):
@@ -102,4 +143,15 @@ def load_oig_csv():
     print(f"Loaded {len(batch)} active federal exclusions with normalized MN addresses.")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Ingest HHS-OIG LEIE exclusion CSV into SQLite.")
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Automatically download the latest monthly Updated LEIE Database CSV from HHS-OIG before loading.",
+    )
+    args = parser.parse_args()
+
+    if args.fetch:
+        fetch_latest_leie_csv()
+
     load_oig_csv()
