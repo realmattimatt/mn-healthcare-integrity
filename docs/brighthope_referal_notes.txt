@@ -1,0 +1,45 @@
+====================================================================
+REPORTING PORTALS & CONTACTS
+
+1. U.S. HHS Office of Inspector General (HHS-OIG):
+	• Web Portal: https://tips.oig.hhs.gov/
+	• Info Page:  https://oig.hhs.gov/fraud/report-fraud/
+	• Phone:      1-800-447-8477
+2. Minnesota DHS Office of Inspector General (DHS OIG):
+	• Web Page:   https://mn.gov/dhs/about-us/about-human-services/terms-rights-access/report-fraud/
+	• Email:      OIG.Investigations.DHS@state.mn.us
+	• Phone:      651-431-2650 or 1-800-657-3750
+3. Minnesota Department of Health (MDH) Facility Complaints:
+	• Web Page:   https://www.health.state.mn.us/facilities/regulation/ohfc/
+	• Phone:      651-215-8713 (Metro)
+4. Minnesota Attorney General - Medicaid Fraud Control Unit (MFCU):
+	• Web Page:   https://www.ag.state.mn.us/
+
+====================================================================
+REFERRAL SUMMARY (COPY & PASTE INTO PORTAL FORMS / EMAIL)
+
+Subject: Public-Record Cross-Registry Referral: Active NPI, MDH Registration & MN LLC at HHS-OIG Excluded Address (5545 154th Ter NW, Ramsey, MN 55303)
+For Program Integrity & Exclusion Compliance Review:
+Identified by cross-referencing public federal and Minnesota provider and corporate registries, the records below reflect an active organizational NPI, an active Minnesota Department of Health (MDH) registration, and an active Minnesota LLC registered at the exact residential address of an individual currently excluded on the HHS-OIG List of Excluded Individuals/Entities (LEIE):
+1. Prior Federal Exclusion (HHS-OIG LEIE):
+	• Excluded Individual: Zelda Russell
+	• Exclusion Authority & Date: 1128(a)(1), excluded 2024-02-20 (Status: Active / Not Reinstated)
+	• LEIE Listed Address: 5545 154th Ter NW, Ramsey, MN 55303
+2. Subsequent Organizational NPI Registration (CMS NPPES):
+	• Organization Name: Brighthope Limited Liability Company
+	• NPI: 1588419048 (Status: Active)
+	• Enumeration Date: 2024-04-18 (58 days post-exclusion)
+	• Taxonomy: Home Health
+	• Authorized Official & Title: Johnny Howard Russell (Owner)
+	• Practice & Mailing Address: 5545 154th Ter NW, Ramsey, MN 55303-7045
+3. Corporate Registration (Minnesota Secretary of State):
+	• Legal Name: BrightHopeStaffing Limited Liability Company
+	• File Number: 1470274900023 (Status: Active / In Good Standing)
+	• Filing Date: 2024-04-18
+	• Registered Office & Principal Address: 5545 154th Ter NW, Ramsey, MN 55303-7045
+	• Registered Agent / Manager: Johnny Howard Russell
+4. State Licensure & Public Claims Check:
+	• MDH Directory: BrightHopeStaffing Limited Liability Company is listed in the Minnesota Department of Health (MDH) Health Care Provider Directory as a "For-profit limited liability company" (Administrator: Johnny Russell) at 5545 154th Terrace NW, Ramsey, MN 55303.
+	• DHS Directory: No matching license appears in public Minnesota Department of Human Services (DHS) licensing records for Anoka County.
+	• Public Claims & Awards: Public CMS Medicare Part B and USAspending.gov records show no reported direct payouts to date.
+Submitted for internal MHCP/MMIS enrollment screening, MDH registration review, and 42 CFR § 1001.1001 excluded-party compliance verification.

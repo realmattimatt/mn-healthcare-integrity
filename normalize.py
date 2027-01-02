@@ -6,7 +6,8 @@ SUFFIX_MAP = {
     r'\bHIGHWAY\b': 'HWY', r'\bPARKWAY\b': 'PKWY',
     r'\bPOST OFFICE BOX\b': 'PO BOX', r'\bP O BOX\b': 'PO BOX',
     r'\bSUITE\b': 'STE', r'\bAPARTMENT\b': 'APT', r'\bUNIT\b': 'STE',
-    r'\bNORTH\b': 'N', r'\bSOUTH\b': 'S', r'\bEAST\b': 'E', r'\bWEST\b': 'W'
+    r'\bNORTH\b': 'N', r'\bSOUTH\b': 'S', r'\bEAST\b': 'E', r'\bWEST\b': 'W',
+    r'\bTERRACE\b': 'TER'
 }
 
 def normalize_name(name: str) -> str:

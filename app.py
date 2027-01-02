@@ -2,9 +2,14 @@ import os
 import sqlite3
 import pandas as pd
 import streamlit as st
-from ui_helpers import prettify, add_verification_links, LINK_CONFIG
 import pydeck as pdk
-
+from ui_helpers import (
+    prettify,
+    add_verification_links,
+    LINK_CONFIG,
+    fetch_dossier_records,
+    build_case_brief_markdown,
+)
 
 DB_PATH = os.path.join("data", "mn_integrity.db")
 CHEATSHEET_PATH = os.path.join("docs", "CODE_CHEATSHEET.md")
@@ -72,7 +77,8 @@ tabs = st.tabs([
     "🔗 OIG Address Links",
     "📊 Medicare Volume Outliers",
     "🔗 DHS Enforcement Links",
-    "🔥 Phoenix Entities"
+    "🔥 Phoenix Entities",
+    "🔎 Entity & Address Dossier"
 ])
 
 # Tab 0: Unified Risk Scorecard
@@ -325,3 +331,40 @@ with tabs[11]:
 
     st.caption(f"Showing {len(filtered_phx)} of {len(df_phoenix)} post-enforcement NPI registrations")
     st.dataframe(add_verification_links(prettify(filtered_phx)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
+
+# Tab 12: Entity & Address Dossier
+with tabs[12]:
+    st.subheader("Single-View Cross-Registry Entity & Address Dossier")
+    st.markdown("Enter a person's name, business name, 10-digit NPI, or street address to pull all matching records across all 7 tables and export a clean case brief.")
+    dossier_query = st.text_input(
+        "Search Name, Entity, NPI, or Street Address (e.g., Brighthope, Russell, 1588419048, or 5545 154TH)",
+        key="dossier_input"
+    )
+
+    if dossier_query.strip():
+        dossier = fetch_dossier_records(DB_PATH, dossier_query)
+        total_hits = sum(len(df) for df in dossier.values())
+
+        col_d1, col_d2 = st.columns([3, 1])
+        col_d1.info(f"Found **{total_hits}** total matching records across 7 tables for **`{dossier_query.strip()}`**.")
+        brief_md = build_case_brief_markdown(dossier_query, dossier)
+        safe_slug = "".join(c if c.isalnum() else "_" for c in dossier_query.strip())[:30]
+        col_d2.download_button(
+            label="📥 Download Case Brief (.md)",
+            data=brief_md,
+            file_name=f"dossier_{safe_slug}.md",
+            mime="text/markdown",
+            use_container_width=True
+        )
+
+        for section, df_sec in dossier.items():
+            with st.expander(f"{section} ({len(df_sec)})", expanded=not df_sec.empty):
+                if df_sec.empty:
+                    st.caption("No matching records found in this table.")
+                else:
+                    st.dataframe(
+                        add_verification_links(prettify(df_sec)),
+                        width="stretch",
+                        hide_index=True,
+                        column_config=LINK_CONFIG
+                    )
