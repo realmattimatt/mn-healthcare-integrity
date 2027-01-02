@@ -130,138 +130,124 @@ GROUP BY UPPER(TRIM(m.administrator_name))
 HAVING (mdh_locations + nppes_org_npis) >= 3
 ORDER BY (mdh_locations + nppes_org_npis) DESC;
 
--- View 6: Potential Matches Against Active Federal OIG Exclusions (LEIE)
+-- View 6: Potential Matches Against Federal OIG Exclusion List (MN-Anchored or Exact NPI)
 DROP VIEW IF EXISTS v_oig_exclusion_matches;
 CREATE VIEW v_oig_exclusion_matches AS
-SELECT * FROM (
+WITH local_people AS (
     SELECT 
-        'MDH_ADMINISTRATOR' AS match_source,
-        m.administrator_name AS local_name,
-        m.facility_name AS local_entity,
-        m.physical_city AS local_city,
-        o.full_person_name AS oig_name,
-        o.mid_name AS oig_mid_name,
-        o.address AS oig_address,
-        o.state AS oig_state,
-        o.dob AS oig_dob,
-        o.specialty AS oig_specialty,
-        o.excl_type,
-        o.excl_date
-    FROM mdh_licenses m
-    JOIN oig_exclusions o 
-        ON UPPER(TRIM(m.administrator_name)) = o.full_person_name
-    WHERE o.full_person_name != ''
+        'NPPES_OFFICIAL' AS match_source,
+        UPPER(TRIM(auth_official_first || ' ' || auth_official_last)) AS local_name,
+        legal_business_name AS local_entity,
+        practice_city AS local_city,
+        npi AS local_id
+    FROM nppes_providers
+    WHERE auth_official_first != '' AND auth_official_last != ''
 
     UNION ALL
 
     SELECT 
-        'NPPES_AUTH_OFFICIAL' AS match_source,
-        TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS local_name,
-        p.legal_business_name AS local_entity,
-        p.practice_city AS local_city,
-        o.full_person_name AS oig_name,
-        o.mid_name AS oig_mid_name,
-        o.address AS oig_address,
-        o.state AS oig_state,
-        o.dob AS oig_dob,
-        o.specialty AS oig_specialty,
-        o.excl_type,
-        o.excl_date
-    FROM nppes_providers p
-    JOIN oig_exclusions o 
-        ON UPPER(TRIM(p.auth_official_first || ' ' || p.auth_official_last)) = o.full_person_name
-    WHERE o.full_person_name != ''
-
-    UNION ALL
-
-    SELECT 
-        'BUSINESS_NAME' AS match_source,
-        p.legal_business_name AS local_name,
-        p.norm_practice_addr AS local_entity,
-        p.practice_city AS local_city,
-        o.bus_name AS oig_name,
-        '' AS oig_mid_name,
-        o.address AS oig_address,
-        o.state AS oig_state,
-        o.dob AS oig_dob,
-        o.specialty AS oig_specialty,
-        o.excl_type,
-        o.excl_date
-    FROM nppes_providers p
-    JOIN oig_exclusions o 
-        ON p.norm_name = o.norm_bus_name
-    WHERE o.norm_bus_name != ''
-)
-ORDER BY 
-    CASE WHEN oig_state = 'MN' THEN 0 ELSE 1 END,
-    CASE WHEN match_source = 'BUSINESS_NAME' THEN 0 ELSE 1 END,
-    local_name;
-
--- View 7: Unified Multi-Signal Operator & Entity Risk Scorecard
-DROP VIEW IF EXISTS v_entity_scorecard;
-CREATE VIEW v_entity_scorecard AS
-WITH all_people AS (
-    SELECT DISTINCT UPPER(TRIM(administrator_name)) AS person_name
+        'MDH_ADMIN' AS match_source,
+        UPPER(TRIM(administrator_name)) AS local_name,
+        facility_name AS local_entity,
+        physical_city AS local_city,
+        hfid AS local_id
     FROM mdh_licenses
     WHERE administrator_name != ''
-    UNION
-    SELECT DISTINCT UPPER(TRIM(auth_official_first || ' ' || auth_official_last)) AS person_name
+
+    UNION ALL
+
+    SELECT 
+        'DHS_HOLDER' AS match_source,
+        UPPER(TRIM(license_holder)) AS local_name,
+        program_name AS local_entity,
+        city AS local_city,
+        license_id AS local_id
+    FROM dhs_licenses
+    WHERE license_holder != ''
+)
+SELECT DISTINCT
+    lp.match_source,
+    lp.local_name,
+    lp.local_entity,
+    lp.local_city,
+    lp.local_id,
+    COALESCE(NULLIF(o.full_person_name, ''), o.bus_name) AS oig_name,
+    o.mid_name AS oig_mid_name,
+    o.address AS oig_address,
+    o.state AS oig_state,
+    o.dob AS oig_dob,
+    o.specialty AS oig_specialty,
+    o.excl_type,
+    o.excl_date
+FROM local_people lp
+JOIN oig_exclusions o
+    ON lp.local_name = UPPER(TRIM(o.full_person_name))
+WHERE lp.local_name != ''
+  AND (
+      o.state = 'MN'
+      OR (o.npi != '' AND o.npi = lp.local_id)
+  )
+ORDER BY o.excl_date DESC, lp.local_name;
+
+-- View 7: Unified Multi-Signal Operator & Entity Risk Scorecard (Residential-Weighted)
+DROP VIEW IF EXISTS v_entity_scorecard;
+CREATE VIEW v_entity_scorecard AS
+WITH operator_base AS (
+    SELECT 
+        UPPER(TRIM(auth_official_first || ' ' || auth_official_last)) AS person_name,
+        COUNT(DISTINCT npi) AS nppes_npis,
+        GROUP_CONCAT(DISTINCT legal_business_name) AS nppes_entities,
+        MAX(CASE WHEN norm_practice_addr IN (SELECT norm_practice_addr FROM v_unlicensed_clusters) THEN 1 ELSE 0 END) AS unlicensed_cluster_flag
     FROM nppes_providers
-    WHERE auth_official_last != ''
+    WHERE auth_official_first != '' AND auth_official_last != ''
+    GROUP BY person_name
 ),
-mdh_stats AS (
+mdh_ops AS (
     SELECT 
         UPPER(TRIM(m.administrator_name)) AS person_name,
-        COUNT(DISTINCT m.norm_physical_addr) AS mdh_locations,
+        COUNT(DISTINCT m.hfid) AS mdh_locations,
         GROUP_CONCAT(DISTINCT m.facility_name) AS mdh_facilities,
-        MAX(CASE WHEN UPPER(COALESCE(pe.use_class_1, '')) LIKE '%RESIDENTIAL%' THEN 1 ELSE 0 END) AS has_residential_mailing
+        MAX(CASE WHEN UPPER(COALESCE(pe.use_class_1, '')) LIKE '%RESIDENTIAL%' THEN 1 ELSE 0 END) AS residential_mail_flag
     FROM mdh_licenses m
     LEFT JOIN parcel_enrichment pe ON m.norm_mailing_addr = pe.norm_addr
-    GROUP BY UPPER(TRIM(m.administrator_name))
+    WHERE m.administrator_name != ''
+    GROUP BY person_name
 ),
-nppes_stats AS (
+oig_hits AS (
     SELECT 
-        UPPER(TRIM(p.auth_official_first || ' ' || p.auth_official_last)) AS person_name,
-        COUNT(DISTINCT p.npi) AS nppes_npis,
-        GROUP_CONCAT(DISTINCT p.legal_business_name) AS nppes_entities,
-        MAX(CASE WHEN uc.norm_practice_addr IS NOT NULL THEN 1 ELSE 0 END) AS in_unlicensed_cluster
-    FROM nppes_providers p
-    LEFT JOIN v_unlicensed_clusters uc ON p.norm_practice_addr = uc.norm_practice_addr
-    GROUP BY UPPER(TRIM(p.auth_official_first || ' ' || p.auth_official_last))
-),
-oig_stats AS (
-    SELECT 
-        UPPER(TRIM(local_name)) AS person_name,
-        MAX(CASE WHEN oig_state = 'MN' THEN 1 ELSE 0 END) AS oig_mn_match,
-        MAX(CASE WHEN oig_state = 'MN' THEN excl_type ELSE '' END) AS oig_excl_code
+        local_name AS person_name,
+        MAX(excl_type) AS oig_excl_code
     FROM v_oig_exclusion_matches
-    WHERE match_source IN ('MDH_ADMINISTRATOR', 'NPPES_AUTH_OFFICIAL')
-    GROUP BY UPPER(TRIM(local_name))
-
+    GROUP BY local_name
+),
+all_people AS (
+    SELECT person_name FROM operator_base
+    UNION
+    SELECT person_name FROM mdh_ops
 )
 SELECT 
     ap.person_name,
     (
-        (CASE WHEN COALESCE(ms.mdh_locations, 0) >= 2 THEN 2 ELSE 0 END) +
-        (CASE WHEN COALESCE(ns.nppes_npis, 0) >= 2 THEN 2 ELSE 0 END) +
-        (CASE WHEN COALESCE(ms.has_residential_mailing, 0) = 1 THEN 2 ELSE 0 END) +
-        (CASE WHEN COALESCE(ns.in_unlicensed_cluster, 0) = 1 THEN 3 ELSE 0 END) +
-        (CASE WHEN COALESCE(os.oig_mn_match, 0) = 1 THEN 4 ELSE 0 END)
+        (CASE WHEN COALESCE(mo.mdh_locations, 0) >= 3 AND COALESCE(mo.residential_mail_flag, 0) = 1 THEN 3 ELSE 0 END) +
+        (CASE WHEN COALESCE(ob.nppes_npis, 0) >= 3 THEN 2 ELSE 0 END) +
+        (CASE WHEN COALESCE(mo.residential_mail_flag, 0) = 1 THEN 2 ELSE 0 END) +
+        (CASE WHEN COALESCE(ob.unlicensed_cluster_flag, 0) = 1 THEN 3 ELSE 0 END) +
+        (CASE WHEN oh.oig_excl_code IS NOT NULL THEN 4 ELSE 0 END)
     ) AS risk_score,
-    COALESCE(ms.mdh_locations, 0) AS mdh_locations,
-    COALESCE(ns.nppes_npis, 0) AS nppes_npis,
-    COALESCE(ms.has_residential_mailing, 0) AS residential_mail_flag,
-    COALESCE(ns.in_unlicensed_cluster, 0) AS unlicensed_cluster_flag,
-    COALESCE(os.oig_mn_match, 0) AS oig_mn_name_flag,
-    COALESCE(os.oig_excl_code, '') AS oig_excl_code,
-    COALESCE(ms.mdh_facilities, '') AS mdh_facilities,
-    COALESCE(ns.nppes_entities, '') AS nppes_entities
+    COALESCE(mo.mdh_locations, 0) AS mdh_locations,
+    COALESCE(ob.nppes_npis, 0) AS nppes_npis,
+    COALESCE(mo.residential_mail_flag, 0) AS residential_mail_flag,
+    COALESCE(ob.unlicensed_cluster_flag, 0) AS unlicensed_cluster_flag,
+    CASE WHEN oh.oig_excl_code IS NOT NULL THEN 1 ELSE 0 END AS oig_mn_name_flag,
+    COALESCE(oh.oig_excl_code, '') AS oig_excl_code,
+    COALESCE(mo.mdh_facilities, '') AS mdh_facilities,
+    COALESCE(ob.nppes_entities, '') AS nppes_entities
 FROM all_people ap
-LEFT JOIN mdh_stats ms ON ap.person_name = ms.person_name
-LEFT JOIN nppes_stats ns ON ap.person_name = ns.person_name
-LEFT JOIN oig_stats os ON ap.person_name = os.person_name
-WHERE risk_score >= 3
-ORDER BY risk_score DESC, (mdh_locations + nppes_npis) DESC;
+LEFT JOIN operator_base ob ON ap.person_name = ob.person_name
+LEFT JOIN mdh_ops mo ON ap.person_name = mo.person_name
+LEFT JOIN oig_hits oh ON ap.person_name = oh.person_name
+WHERE risk_score >= 4
+ORDER BY risk_score DESC, nppes_npis DESC, mdh_locations DESC;
 
 -- View 8: Active Providers/Facilities Operating at a Minnesota OIG Excluded Street Address
 DROP VIEW IF EXISTS v_oig_address_links;
