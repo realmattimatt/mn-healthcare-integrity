@@ -89,19 +89,31 @@ with tabs[0]:
     st.subheader("Multi-Signal Operator & Entity Risk Scorecard")
     st.markdown("Ranks individuals appearing across multiple red-flag layers (multiple MDH locations, multiple NPPES NPIs, residential mailing addresses, unlicensed clusters, or MN OIG name matches).")
     df_score = load_query("SELECT * FROM v_entity_scorecard")
-    col_a, col_b = st.columns([1, 2])
+
+    signal_count = (
+        (df_score["mdh_locations"] >= 3).astype(int)
+        + (df_score["nppes_npis"] >= 2).astype(int)
+        + (df_score["residential_mail_flag"] == 1).astype(int)
+        + (df_score["unlicensed_cluster_flag"] == 1).astype(int)
+        + (df_score["oig_mn_name_flag"] == 1).astype(int)
+    )
+
+    col_a, col_b, col_c = st.columns([1, 1, 2])
     min_score = col_a.slider("Minimum Risk Score", 3, 12, 4)
-    search_person = col_b.text_input("Search Person or Business Name", key="score_search")
-    filtered = df_score[df_score["risk_score"] >= min_score]
+    multi_only = col_b.checkbox("Require 2+ Overlapping Signals", value=True)
+    search_person = col_c.text_input("Search Person or Business Name", key="score_search")
+
+    mask = df_score["risk_score"] >= min_score
+    if multi_only:
+        mask = mask & (signal_count >= 2)
+    filtered = df_score[mask]
+
     if search_person:
-        mask = filtered.astype(str).apply(lambda x: x.str.contains(search_person, case=False, na=False)).any(axis=1)
-        filtered = filtered[mask]
-    st.dataframe(
-    add_verification_links(prettify(filtered)),
-    width="stretch",
-    hide_index=True,
-    column_config=LINK_CONFIG
-)
+        text_mask = filtered.astype(str).apply(lambda x: x.str.contains(search_person, case=False, na=False)).any(axis=1)
+        filtered = filtered[text_mask]
+
+    st.caption(f"Showing {len(filtered)} of {len(df_score)} flagged operators")
+    st.dataframe(add_verification_links(prettify(filtered)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
 
 # Tab 1: Interactive Geospatial Map of Flagged Parcels
 with tabs[1]:
