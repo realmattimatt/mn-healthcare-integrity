@@ -68,24 +68,29 @@ c7.metric("OIG Exclusions", f"{counts['oig_exclusions']:,}")
 
 st.divider()
 
-tabs = st.tabs([
+PAGES = [
     "🎯 Entity Risk Scorecard",
+    "🔎 Entity & Address Dossier",
     "🗺️ Flagged Parcel Map",
+    "🔥 Phoenix Entities",
+    "⚖️ DHS Enforcement Links",
+    "🔗 OIG Address Links",
+    "🚫 OIG Exclusion Matches",
     "🏠 Unlicensed Address Clusters",
     "📬 Shared MDH Mailing/Agents",
-    "🚫 OIG Exclusion Matches",
     "📈 Medicare 99215 Upcoding",
+    "📊 Medicare Volume Outliers",
     "💰 HHS Grant vs. License Gaps",
     "📖 Codes & Acronyms Cheat Sheet",
-    "🔗 OIG Address Links",
-    "📊 Medicare Volume Outliers",
-    "🔗 DHS Enforcement Links",
-    "🔥 Phoenix Entities",
-    "🔎 Entity & Address Dossier"
-])
+]
+
+with st.sidebar:
+    st.header("Navigation")
+    selected_page = st.radio("Select View", PAGES, label_visibility="collapsed")
+
 
 # Tab 0: Unified Risk Scorecard
-with tabs[0]:
+if selected_page == "🎯 Entity Risk Scorecard":
     st.subheader("Multi-Signal Operator & Entity Risk Scorecard")
     st.markdown("Ranks individuals appearing across multiple red-flag layers (multiple MDH locations, multiple NPPES NPIs, residential mailing addresses, unlicensed clusters, or MN OIG name matches).")
     df_score = load_query("SELECT * FROM v_entity_scorecard")
@@ -116,7 +121,7 @@ with tabs[0]:
     st.dataframe(add_verification_links(prettify(filtered)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
 
 # Tab 1: Interactive Geospatial Map of Flagged Parcels
-with tabs[1]:
+if selected_page == "🗺️ Flagged Parcel Map":
     st.subheader("Geospatial View of Flagged Cluster & Shared Mailing Addresses")
     df_map = load_query("""
         SELECT 
@@ -199,7 +204,7 @@ with tabs[1]:
         )
 
 # Tab 2: Unlicensed Address Clusters
-with tabs[2]:
+if selected_page == "🏠 Unlicensed Address Clusters":
     st.subheader("Organizational NPI Clusters Lacking Both MDH and DHS Licenses")
     df_clust = load_query("SELECT * FROM v_unlicensed_clusters")
     res_only_1 = st.checkbox("Show Residential Parcels Only", key="res1")
@@ -208,7 +213,7 @@ with tabs[2]:
     st.dataframe(prettify(df_clust), width="stretch", hide_index=True)
 
 # Tab 3: Shared MDH Mailing/Agents
-with tabs[3]:
+if selected_page == "📬 Shared MDH Mailing/Agents":
     st.subheader("Multi-Location MDH Operators Sharing One Mailing Address & Administrator")
     df_mdh = load_query("SELECT * FROM v_mdh_shared_agents")
     col1, col2 = st.columns([1, 2])
@@ -224,7 +229,7 @@ with tabs[3]:
 
 
 # Tab 4: OIG Exclusion Matches
-with tabs[4]:
+if selected_page == "🚫 OIG Exclusion Matches":
     st.subheader("Potential Matches Against Federal OIG Exclusion List (LEIE)")
     df_oig = load_query("SELECT * FROM v_oig_exclusion_matches")
     col1, col2 = st.columns([1, 2])
@@ -236,14 +241,14 @@ with tabs[4]:
         mask = df_oig.astype(str).apply(lambda x: x.str.contains(search_oig, case=False, na=False)).any(axis=1)
         df_oig = df_oig[mask]
     st.dataframe(
-    add_verification_links(prettify(df_clust)),
+    add_verification_links(prettify(df_oig)),
     width="stretch",
     hide_index=True,
     column_config=LINK_CONFIG
 )
 
 # Tab 5: Medicare 99215 Upcoding
-with tabs[5]:
+if selected_page == "📈 Medicare 99215 Upcoding":
     st.subheader("Medicare Level-5 (99215) E&M Upcoding Skew")
     df_cms = load_query("SELECT * FROM v_medicare_upcoding")
     min_pct = st.slider("Minimum 99215 Share (%)", 40, 100, 50)
@@ -258,7 +263,7 @@ with tabs[5]:
     )
 
 # Tab 6: HHS Grant vs License Gaps
-with tabs[6]:
+if selected_page == "💰 HHS Grant vs. License Gaps":
     st.subheader("Federal HHS Grant Recipients vs. MDH Licensure & NPPES")
     df_grants = load_query("SELECT * FROM v_grant_licensure_gaps")
     st.dataframe(
@@ -271,7 +276,7 @@ with tabs[6]:
     )
 
 # Tab 7: Codes & Acronyms Cheat Sheet
-with tabs[7]:
+if selected_page == "📖 Codes & Acronyms Cheat Sheet":
     if os.path.exists(CHEATSHEET_PATH):
         with open(CHEATSHEET_PATH, "r", encoding="utf-8") as f:
             st.markdown(f.read())
@@ -279,7 +284,7 @@ with tabs[7]:
         st.info("Create docs/CODE_CHEATSHEET.md to display the reference guide here.")
 
 # Tab 8: OIG Address Links
-with tabs[8]:
+if selected_page == "🔗 OIG Address Links":
     st.subheader("Active Entities Sharing an Exact Street Address with a Minnesota OIG Exclusion")
     df_addr_oig = load_query("SELECT * FROM v_oig_address_links")
     recent_only = st.checkbox("Show Post-2015 Exclusions Only", value=True, key="recent_oig_addr")
@@ -294,7 +299,7 @@ with tabs[8]:
 )
 
 # Tab 9: Medicare Volume Outliers
-with tabs[9]:
+if selected_page == "📊 Medicare Volume Outliers":
     st.subheader("Medicare Services-Per-Beneficiary Outliers (3x+ Specialty Peer Average)")
     df_vol = load_query("SELECT * FROM v_medicare_volume_outliers")
     min_mult = st.slider("Minimum Peer Multiplier (x)", 3.0, 15.0, 3.5, step=0.5)
@@ -311,7 +316,7 @@ with tabs[9]:
     )
 
 # Tab 10: DHS Enforcement Links
-with tabs[10]:
+if selected_page == "⚖️ DHS Enforcement Links":
     st.subheader("Revoked, Suspended & Conditional DHS Licenses Linked to Active NPIs")
     df_dhs_enf = load_query("SELECT * FROM v_dhs_enforcement_links")
     status_filter = st.radio(
@@ -332,7 +337,7 @@ with tabs[10]:
 )
 
 # Tab 11: Phoenix Entities
-with tabs[11]:
+if selected_page == "🔥 Phoenix Entities":
     st.subheader("Phoenix Entities: New Org NPIs Opened After DHS Revocation or OIG Exclusion")
     df_phoenix = load_query("SELECT * FROM v_phoenix_entities")
     col_p1, col_p2 = st.columns([1, 2])
@@ -348,7 +353,7 @@ with tabs[11]:
     st.dataframe(add_verification_links(prettify(filtered_phx)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
 
 # Tab 12: Entity & Address Dossier
-with tabs[12]:
+if selected_page == "🔎 Entity & Address Dossier":
     st.subheader("Single-View Cross-Registry Entity & Address Dossier")
     st.markdown("Enter a person's name, business name, 10-digit NPI, or street address to pull all matching records across all 7 tables and export a clean case brief.")
     dossier_query = st.text_input(
