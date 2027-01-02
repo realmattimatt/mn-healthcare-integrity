@@ -36,10 +36,9 @@ def load_table_counts() -> dict:
         "mdh_licenses",
         "dhs_licenses",
         "oig_exclusions",
-        "parcel_enrichment",
-        "dhs_licenses"
-        
+        "parcel_enrichment"
     ]
+    
     counts = {}
     for t in tables:
         try:
@@ -70,6 +69,7 @@ st.divider()
 
 PAGES = [
     "🎯 Entity Risk Scorecard",
+    "💵 Funded Compliance Risks",
     "🔎 Entity & Address Dossier",
     "🗺️ Flagged Parcel Map",
     "🔥 Phoenix Entities",
@@ -119,6 +119,29 @@ if selected_page == "🎯 Entity Risk Scorecard":
 
     st.caption(f"Showing {len(filtered)} of {len(df_score)} flagged operators")
     st.dataframe(add_verification_links(prettify(filtered)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
+
+# Funded Compliance Risks
+if selected_page == "💵 Funded Compliance Risks":
+    st.subheader("Funded Compliance Risks: Entities Receiving Medicare or HHS Dollars Alongside Red Flags")
+    st.markdown("Filters out $0 directory listings so you can prioritize entities actively receiving federal Medicare Part B or HHS grant payouts while triggering structural or exclusion flags.")
+    df_funded = load_query("SELECT * FROM mat_funded_compliance_risks")
+
+    col_f1, col_f2, col_f3 = st.columns([1, 1, 2])
+    source_filter = col_f1.selectbox("Funding Source", ["All", "MEDICARE_PART_B", "HHS_FEDERAL_GRANT"])
+    min_dollars = col_f2.number_input("Min Funding ($)", min_value=0, value=10000, step=10000)
+    search_funded = col_f3.text_input("Search Entity, Official, Address, or Flag", key="funded_search")
+
+    filtered_funded = df_funded[df_funded["total_funding_usd"] >= min_dollars]
+    if source_filter != "All":
+        filtered_funded = filtered_funded[filtered_funded["funding_source"] == source_filter]
+    if search_funded:
+        mask = filtered_funded.astype(str).apply(lambda x: x.str.contains(search_funded, case=False, na=False)).any(axis=1)
+        filtered_funded = filtered_funded[mask]
+
+    total_exposed = filtered_funded["total_funding_usd"].sum()
+    st.caption(f"Showing {len(filtered_funded)} of {len(df_funded)} funded flagged entities | Combined Filtered Volume: **${total_exposed:,.2f}**")
+    st.dataframe(add_verification_links(prettify(filtered_funded)), width="stretch", hide_index=True, column_config=LINK_CONFIG)
+
 
 # Tab 1: Interactive Geospatial Map of Flagged Parcels
 if selected_page == "🗺️ Flagged Parcel Map":

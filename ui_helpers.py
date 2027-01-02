@@ -80,7 +80,10 @@ DISPLAY_LABELS = {
     "new_entity": "New Entity Name",
     "new_official": "New Authorized Official",
     "new_npi_date": "New NPI Date",
-    "days_after_sanction": "Days After Sanction"
+    "days_after_sanction": "Days After Sanction",
+    "funding_source": "Funding Source",
+    "total_funding_usd": "Est. Funding ($)",
+    "active_flags": "Triggered Red Flags"
 }
 
 def prettify(df: pd.DataFrame) -> pd.DataFrame:

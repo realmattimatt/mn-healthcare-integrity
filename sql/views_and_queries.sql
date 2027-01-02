@@ -12,15 +12,29 @@ SELECT
     GROUP_CONCAT(DISTINCT p.legal_business_name) AS entities,
     GROUP_CONCAT(DISTINCT p.taxonomy_desc_1) AS specialties
 FROM nppes_providers p
-LEFT JOIN mdh_licenses m 
-    ON p.norm_practice_addr = m.norm_physical_addr OR p.norm_name = m.norm_name
-LEFT JOIN dhs_licenses d 
-    ON p.norm_practice_addr = d.norm_addr OR p.norm_name = d.norm_name OR p.norm_name = d.norm_holder
 LEFT JOIN parcel_enrichment pe 
     ON p.norm_practice_addr = pe.norm_addr
 WHERE p.norm_practice_addr != ''
-  AND m.hfid IS NULL
-  AND d.license_id IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM mdh_licenses m 
+      WHERE m.norm_physical_addr = p.norm_practice_addr
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM mdh_licenses m 
+      WHERE p.norm_name != '' AND m.norm_name = p.norm_name
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM dhs_licenses d 
+      WHERE d.norm_addr = p.norm_practice_addr
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM dhs_licenses d 
+      WHERE p.norm_name != '' AND d.norm_name = p.norm_name
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM dhs_licenses d 
+      WHERE p.norm_name != '' AND d.norm_holder = p.norm_name
+  )
   AND p.legal_business_name NOT LIKE '%HOSPITAL%'
   AND p.legal_business_name NOT LIKE '%MAYO%'
   AND p.legal_business_name NOT LIKE '%ALLINA%'
@@ -31,6 +45,14 @@ WHERE p.norm_practice_addr != ''
   AND p.legal_business_name NOT LIKE '%CENTRACARE%'
   AND COALESCE(p.taxonomy_desc_1, '') NOT LIKE '%Dentist%'
   AND COALESCE(p.taxonomy_desc_1, '') NOT LIKE '%Dental%'
+  AND COALESCE(p.taxonomy_desc_1, '') NOT LIKE '%Mass Immunizer%'
+  AND COALESCE(p.taxonomy_desc_1, '') NOT LIKE '%Centralized Flu%'
+  AND COALESCE(p.taxonomy_desc_1, '') NOT LIKE '%Pharmacy%'
+  AND p.legal_business_name NOT LIKE '%WALMART%'
+  AND p.legal_business_name NOT LIKE '%COSTCO%'
+  AND p.legal_business_name NOT LIKE '%HY-VEE%'
+  AND p.legal_business_name NOT LIKE '%WALGREENS%'
+  AND p.legal_business_name NOT LIKE '%CVS%'
 
 GROUP BY p.norm_practice_addr, p.practice_city
 HAVING org_count >= 3
@@ -327,30 +349,41 @@ ORDER BY peer_multiplier DESC, est_medicare_payout DESC;
 -- View 10: Non-Active / Conditional / Revoked DHS Licenses Linked to Active NPPES NPIs
 DROP VIEW IF EXISTS v_dhs_enforcement_links;
 CREATE VIEW v_dhs_enforcement_links AS
-SELECT 
-    d.license_id,
-    d.program_name,
-    d.license_holder,
-    d.license_type,
-    d.license_status,
-    d.city,
-    d.norm_addr,
-    p.npi AS nppes_npi,
-    p.legal_business_name AS nppes_entity,
-    TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS nppes_official
-FROM dhs_licenses d
-JOIN nppes_providers p 
-    ON d.norm_addr = p.norm_practice_addr 
-    OR (d.norm_name != '' AND d.norm_name = p.norm_name)
-    OR (d.norm_holder != '' AND d.norm_holder = p.norm_name)
-WHERE UPPER(TRIM(d.license_status)) != 'ACTIVE'
+WITH dhs_non_active AS (
+    SELECT * FROM dhs_licenses
+    WHERE UPPER(TRIM(license_status)) != 'ACTIVE'
+),
+matched AS (
+    SELECT d.license_id, d.program_name, d.license_holder, d.license_type, d.license_status, d.city, d.norm_addr,
+           p.npi AS nppes_npi, p.legal_business_name AS nppes_entity,
+           TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS nppes_official
+    FROM dhs_non_active d
+    JOIN nppes_providers p ON d.norm_addr != '' AND d.norm_addr = p.norm_practice_addr
+
+    UNION
+
+    SELECT d.license_id, d.program_name, d.license_holder, d.license_type, d.license_status, d.city, d.norm_addr,
+           p.npi AS nppes_npi, p.legal_business_name AS nppes_entity,
+           TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS nppes_official
+    FROM dhs_non_active d
+    JOIN nppes_providers p ON d.norm_name != '' AND d.norm_name = p.norm_name
+
+    UNION
+
+    SELECT d.license_id, d.program_name, d.license_holder, d.license_type, d.license_status, d.city, d.norm_addr,
+           p.npi AS nppes_npi, p.legal_business_name AS nppes_entity,
+           TRIM(p.auth_official_first || ' ' || p.auth_official_last) AS nppes_official
+    FROM dhs_non_active d
+    JOIN nppes_providers p ON d.norm_holder != '' AND d.norm_holder = p.norm_name
+)
+SELECT * FROM matched
 ORDER BY 
     CASE 
-        WHEN UPPER(d.license_status) LIKE '%REVOK%' OR UPPER(d.license_status) LIKE '%SUSPEND%' THEN 0
-        WHEN UPPER(d.license_status) LIKE '%CONDITION%' THEN 1
+        WHEN UPPER(license_status) LIKE '%REVOK%' OR UPPER(license_status) LIKE '%SUSPEND%' THEN 0
+        WHEN UPPER(license_status) LIKE '%CONDITION%' THEN 1
         ELSE 2 
     END,
-    d.program_name;
+    program_name;
     
 -- View 11: "Phoenix" Entities (New Org NPIs Opened at an Address AFTER DHS Revocation or OIG Exclusion)
 DROP VIEW IF EXISTS v_phoenix_entities;
@@ -396,3 +429,67 @@ JOIN nppes_providers p
     ON pa.addr = p.norm_practice_addr
 WHERE p.enumeration_date > pa.action_date
 ORDER BY days_after_sanction ASC;
+
+-- View 12: Funded Compliance Risks (Entities With Actual Medicare or HHS Payouts + Red Flags)
+DROP VIEW IF EXISTS v_funded_compliance_risks;
+CREATE VIEW v_funded_compliance_risks AS
+WITH cms_totals AS (
+    SELECT 
+        npi,
+        MAX(provider_last_org_name) AS cms_name,
+        MAX(provider_type) AS specialty,
+        ROUND(SUM(tot_srvcs * avg_medicare_payment), 2) AS est_medicare_payout
+    FROM cms_medicare_billing
+    GROUP BY npi
+),
+medicare_funded AS (
+    SELECT 
+        'MEDICARE_PART_B' AS funding_source,
+        c.npi AS entity_id,
+        COALESCE(NULLIF(p.legal_business_name, ''), c.cms_name) AS entity_name,
+        TRIM(COALESCE(p.auth_official_first, '') || ' ' || COALESCE(p.auth_official_last, '')) AS official_name,
+        COALESCE(p.norm_practice_addr, '') AS address,
+        c.specialty,
+        c.est_medicare_payout AS total_funding_usd,
+        TRIM(
+            (CASE WHEN uc.norm_practice_addr IS NOT NULL THEN 'Unlicensed_Cluster ' ELSE '' END) ||
+            (CASE WHEN oa.shared_address IS NOT NULL THEN 'OIG_Shared_Addr ' ELSE '' END) ||
+            (CASE WHEN om.local_id IS NOT NULL THEN 'OIG_Official_Match ' ELSE '' END) ||
+            (CASE WHEN de.norm_addr IS NOT NULL THEN 'DHS_Revoked_Suspended ' ELSE '' END) ||
+            (CASE WHEN px.new_npi IS NOT NULL THEN 'Phoenix_Post_Sanction ' ELSE '' END)
+        ) AS active_flags
+    FROM cms_totals c
+    JOIN nppes_providers p ON c.npi = p.npi
+        LEFT JOIN (SELECT DISTINCT norm_practice_addr FROM v_unlicensed_clusters) uc ON p.norm_practice_addr = uc.norm_practice_addr
+        LEFT JOIN (SELECT DISTINCT shared_address FROM v_oig_address_links) oa ON p.norm_practice_addr = oa.shared_address
+        LEFT JOIN (SELECT DISTINCT local_id FROM v_oig_exclusion_matches WHERE match_source = 'NPPES_OFFICIAL') om ON p.npi = om.local_id
+        LEFT JOIN (SELECT DISTINCT norm_addr FROM v_dhs_enforcement_links) de ON p.norm_practice_addr = de.norm_addr
+        LEFT JOIN (SELECT DISTINCT new_npi FROM v_phoenix_entities) px ON p.npi = px.new_npi
+
+    WHERE c.est_medicare_payout > 0
+      AND (
+          uc.norm_practice_addr IS NOT NULL OR
+          oa.shared_address IS NOT NULL OR
+          om.local_id IS NOT NULL OR
+          de.norm_addr IS NOT NULL OR
+          px.new_npi IS NOT NULL
+      )
+),
+grant_funded AS (
+    SELECT 
+        'HHS_FEDERAL_GRANT' AS funding_source,
+        COALESCE(NULLIF(recipient_uei, ''), recipient_name) AS entity_id,
+        recipient_name AS entity_name,
+        '' AS official_name,
+        recipient_addr AS address,
+        'Federal HHS Grant / Award' AS specialty,
+        total_hhs_funding AS total_funding_usd,
+        'Unlicensed_HHS_Grant_Recipient' AS active_flags
+    FROM v_grant_licensure_gaps
+    WHERE total_hhs_funding > 0
+      AND mdh_hfid IS NULL
+)
+SELECT * FROM medicare_funded
+UNION ALL
+SELECT * FROM grant_funded
+ORDER BY total_funding_usd DESC;
