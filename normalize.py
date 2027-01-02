@@ -3,11 +3,18 @@ import re
 SUFFIX_MAP = {
     r'\bSTREET\b': 'ST', r'\bAVENUE\b': 'AVE', r'\bROAD\b': 'RD',
     r'\bBOULEVARD\b': 'BLVD', r'\bDRIVE\b': 'DR', r'\bLANE\b': 'LN',
-    r'\bHIGHWAY\b': 'HWY', r'\bPARKWAY\b': 'PKWY',
+    r'\bHIGHWAY\b': 'HWY', r'\bPARKWAY\b': 'PKWY', r'\bTERRACE\b': 'TER',
+    r'\bCIRCLE\b': 'CIR', r'\bCOURT\b': 'CT', r'\bPLACE\b': 'PL',
+    r'\bTRAIL\b': 'TRL', r'\bSQUARE\b': 'SQ', r'\bLOOP\b': 'LOOP',
+    r'\bALLEY\b': 'ALY', r'\bCROSSING\b': 'XING', r'\bPATH\b': 'PATH',
+    r'\bRIDGE\b': 'RDG', r'\bVALLEY\b': 'VLY', r'\bHEIGHTS\b': 'HTS',
+    r'\bPOINT\b': 'PT', r'\bPLAZA\b': 'PLZ', r'\bCENTER\b': 'CTR',
     r'\bPOST OFFICE BOX\b': 'PO BOX', r'\bP O BOX\b': 'PO BOX',
     r'\bSUITE\b': 'STE', r'\bAPARTMENT\b': 'APT', r'\bUNIT\b': 'STE',
+    r'\bFLOOR\b': 'FL', r'\bBUILDING\b': 'BLDG',
     r'\bNORTH\b': 'N', r'\bSOUTH\b': 'S', r'\bEAST\b': 'E', r'\bWEST\b': 'W',
-    r'\bTERRACE\b': 'TER'
+    r'\bNORTHEAST\b': 'NE', r'\bNORTHWEST\b': 'NW',
+    r'\bSOUTHEAST\b': 'SE', r'\bSOUTHWEST\b': 'SW'
 }
 
 def normalize_name(name: str) -> str:
